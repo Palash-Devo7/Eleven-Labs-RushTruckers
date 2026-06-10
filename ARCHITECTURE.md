@@ -199,3 +199,63 @@ To move from prototype to production, these changes would be needed:
 3. Store leads in a proper database (PostgreSQL) instead of a flat file
 4. Add authentication to the `/leads` endpoint
 5. Set up monitoring and alerts for server downtime
+
+---
+
+## Alternative Pipeline: ElevenLabs Conversational AI
+
+This project also ships a second voice pipeline that swaps **VAPI + Deepgram** for
+**ElevenLabs Conversational AI (Agents Platform)**, which natively owns speech-to-text,
+text-to-speech, and call orchestration. The FastAPI backend, SQLite inventory database,
+search logic, lead capture, and Twilio SMS are all **shared, unchanged code** — only the
+voice orchestration layer and its tool-calling wiring differ.
+
+```
+Customer's Phone
+      |
+      | (phone call, via imported Twilio number)
+      v
+  ElevenLabs Agent  <-----> ElevenLabs ASR + TTS
+      |                     (Speech-to-Text + Text-to-Speech, native)
+      | (AI brain via Custom LLM)
+      v
+  Groq / LLaMA 3.3 70B
+  (OpenAI-compatible endpoint, same model as the VAPI pipeline)
+      |
+      | (when it needs to search trucks or save a lead)
+      | (HTTP POST per tool, directly to its configured URL)
+      v
+  ngrok Tunnel  -->  FastAPI Backend (same as VAPI pipeline)
+      |
+      |--- /tools/search-inventory   --> SQLite Database (4,060 trucks)
+      |--- /tools/capture-lead       --> leads.json
+      |--- /tools/send-sms-followup  --> Twilio --> Customer's Phone (SMS)
+```
+
+### Key differences from the VAPI pipeline
+
+| Aspect | VAPI pipeline | ElevenLabs pipeline |
+|---|---|---|
+| Voice orchestration | VAPI | ElevenLabs Conversational AI Agent |
+| Speech-to-Text / Text-to-Speech | Deepgram (`nova-2` / `asteria`) | ElevenLabs native ASR + TTS (`eleven_turbo_v2_5`) |
+| LLM | Groq Llama 3.3 70B, configured directly in VAPI | Same Groq Llama 3.3 70B, via ElevenLabs **Custom LLM** (OpenAI-compatible endpoint + stored secret) |
+| Tool calling | One `/vapi-webhook` endpoint, dispatched by tool name from a `tool-calls` envelope | Three dedicated endpoints (`/tools/search-inventory`, `/tools/capture-lead`, `/tools/send-sms-followup`), each called directly with the tool's arguments as the JSON body |
+| Phone number | Linked directly in VAPI | Existing Twilio number imported into ElevenLabs and assigned to the agent |
+| Setup script | `vapi_setup.py` | `elevenlabs_setup.py` (`--update` to push prompt/tool/config changes) |
+
+### Files added for this pipeline
+
+| File | Role |
+|---|---|
+| `elevenlabs_setup.py` | Creates/updates the ElevenLabs agent: system prompt, Custom LLM (Groq), voice, ASR, webhook tools, and Twilio number import + linking. |
+| `elevenlabs_agent_id.txt` | Stores the ElevenLabs agent ID after creation. Used by `--update`. |
+| `elevenlabs_phone_number_id.txt` | Stores the ElevenLabs phone number ID after the Twilio number is imported. |
+| New routes in `main.py`: `/tools/search-inventory`, `/tools/capture-lead`, `/tools/send-sms-followup` | Per-tool webhook endpoints called directly by the ElevenLabs agent. Each wraps the existing `search_inventory`, `save_lead`, and `send_sms` functions and returns `{"result": "<text>"}`. |
+
+### Setup
+
+1. Add `ELEVENLABS_API_KEY` (and optionally `ELEVENLABS_VOICE_ID`) to `.env`.
+2. Start the backend and ngrok exactly as for the VAPI pipeline.
+3. Run `python elevenlabs_setup.py` once to create the agent and import the Twilio number.
+4. Whenever the ngrok URL changes or the prompt/tools are edited, run
+   `python elevenlabs_setup.py --update`.

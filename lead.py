@@ -1,8 +1,6 @@
-import json
-import os
 from datetime import datetime
 
-LEADS_FILE = "leads.json"
+from database import insert_lead
 
 
 def save_lead(params: dict) -> str:
@@ -14,15 +12,7 @@ def save_lead(params: dict) -> str:
         "timestamp": datetime.now().isoformat(),
     }
 
-    leads = []
-    if os.path.exists(LEADS_FILE):
-        with open(LEADS_FILE, encoding="utf-8") as f:
-            leads = json.load(f)
-
-    leads.append(lead)
-
-    with open(LEADS_FILE, "w", encoding="utf-8") as f:
-        json.dump(leads, f, indent=2)
+    insert_lead(lead)
 
     name = lead["name"]
     return (

@@ -56,7 +56,8 @@ Start-Process powershell -ArgumentList "-NoExit", "-Command", "ngrok http 8000"
 
 **Why this is needed:** Your server runs on your own computer at address `localhost:8000`. The VAPI cloud platform (which lives on servers in the internet) cannot reach `localhost` — that address only exists on your machine. ngrok creates a public doorbell on the internet that forwards incoming knocks to your local server.
 
-**What you do:** Look at the ngrok window, copy the `https://...` URL, and paste it back into the startup script when asked.
+**What you do:** Look at the ngrok window, copy the `https://...` URL, and paste it back into the startup script and in .env file.
+
 
 ---
 
