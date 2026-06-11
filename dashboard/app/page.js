@@ -35,10 +35,11 @@ export default function Dashboard() {
     setLoading(true);
     setError(null);
     try {
+      const fetchOptions = { headers: { "ngrok-skip-browser-warning": "true" } };
       const [statsRes, leadsRes, interactionsRes] = await Promise.all([
-        fetch(`${API_URL}/api/stats`),
-        fetch(`${API_URL}/api/leads`),
-        fetch(`${API_URL}/api/interactions`),
+        fetch(`${API_URL}/api/stats`, fetchOptions),
+        fetch(`${API_URL}/api/leads`, fetchOptions),
+        fetch(`${API_URL}/api/interactions`, fetchOptions),
       ]);
       if (!statsRes.ok || !leadsRes.ok || !interactionsRes.ok) {
         throw new Error("One or more API requests failed");
